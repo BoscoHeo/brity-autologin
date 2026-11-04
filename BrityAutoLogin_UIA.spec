@@ -1,6 +1,6 @@
 # -*- mode: python ; coding: utf-8 -*-
 a = Analysis(['main.py'], pathex=[], binaries=[], datas=[],
-    hiddenimports=['uia_login', 'instance_guard', 'update_engine', 'version', 'pywinauto.uia_defines',
+    hiddenimports=['uia_login', 'instance_guard', 'startup_manager', 'update_engine', 'version', 'pywinauto.uia_defines',
         'comtypes.client', 'win32com.client', 'cryptography'],
     hookspath=[], hooksconfig={}, runtime_hooks=[], excludes=[], noarchive=False, optimize=0)
 pyz = PYZ(a.pure)

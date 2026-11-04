@@ -115,6 +115,7 @@ def self_test(report_path):
     from instance_guard import single_instance, AlreadyRunning
     from update_engine import parse_version
     from version import VERSION
+    from startup_manager import DEFAULT_DELAY
     results = {}
     try:
         from types import SimpleNamespace
@@ -135,6 +136,8 @@ def self_test(report_path):
         assert parse_version(VERSION) >= (4,3,0)
         results['update_import'] = 'PASS'
         results['version'] = VERSION
+        assert DEFAULT_DELAY == 'PT2M'
+        results['default_startup_delay'] = DEFAULT_DELAY
         results['no_authentication_performed'] = True
         results['ok'] = True
     except Exception as exc:
@@ -146,6 +149,16 @@ def self_test(report_path):
 
 
 if __name__ == "__main__":
+    if len(sys.argv) == 3 and sys.argv[1] == '--configure-startup':
+        from pathlib import Path
+        from startup_manager import configure_autostart
+        try:
+            result = configure_autostart(sys.executable)
+            result['ok'] = True
+        except Exception as error:
+            result = {'ok':False,'error':type(error).__name__}
+        Path(sys.argv[2]).write_text(json.dumps(result,ensure_ascii=False,indent=2),encoding='utf-8')
+        raise SystemExit(0 if result['ok'] else 1)
     if len(sys.argv) == 3 and sys.argv[1] == '--apply-update':
         from update_engine import helper_main
         raise SystemExit(helper_main(sys.argv[2]))

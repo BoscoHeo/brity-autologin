@@ -71,6 +71,12 @@ class LoginGuardTests(unittest.TestCase):
             driver.open_certificate.assert_not_called()
             driver.submit_certificate.assert_not_called()
 
+    def test_manual_start_does_not_apply_boot_wait(self):
+        with patch('macro_engine.UiaLogin') as adapter, patch('macro_engine._find_top_window',return_value=None), patch('macro_engine._wait_top_window',return_value=200), patch('macro_engine._launch_brity'), patch('macro_engine.get_system_uptime',return_value=10) as uptime:
+            adapter.return_value.start_login.return_value=False
+            self.assertTrue(macro_engine.run_login('', 'DUMMY-TEST'))
+            uptime.assert_not_called()
+
 
 if __name__ == '__main__':
     unittest.main()

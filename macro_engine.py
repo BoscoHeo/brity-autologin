@@ -93,10 +93,7 @@ def run_login(cert_username, cert_password, status_callback=None,
             if existing_main and driver.is_authenticated_main(existing_main):
                 status('이미 메신저에 로그인되어 있습니다.')
                 return True
-            uptime = get_system_uptime()
-            if uptime < 60:
-                status('부팅 직후 브리티 실행 준비 대기 중...')
-                time.sleep(60-uptime)
+            # 자동 시작의 대기는 Windows 예약 작업이 담당한다. 수동 실행은 지연하지 않는다.
             status('브리티 실행 및 첫 로그인 버튼 준비 대기 중...')
             _launch_brity(app_path)
             main = _wait_top_window(('Brity Messenger',))

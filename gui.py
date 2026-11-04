@@ -12,30 +12,20 @@ import threading
 import tkinter as tk
 from tkinter import messagebox, ttk
 
-import winreg
-
 logger = logging.getLogger(__name__)
 
 def _set_windows_autostart(enable: bool = True):
-    """Windows 시작 프로그램 레지스트리에 BrityAutoLogin 등록/해제"""
-    key_path = r"Software\Microsoft\Windows\CurrentVersion\Run"
-    app_name = "BrityAutoLogin"
-    exe_path = sys.executable if getattr(sys, "frozen", False) else os.path.abspath(sys.argv[0])
-
+    """자동 실행을 선택하면 로그인 2분 뒤 실행되는 현재 사용자 작업으로 등록한다."""
+    if not getattr(sys,'frozen',False):
+        return True
     try:
-        key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, key_path, 0, winreg.KEY_ALL_ACCESS)
-        if enable:
-            winreg.SetValueEx(key, app_name, 0, winreg.REG_SZ, f'"{exe_path}"')
-            logger.info(f"시작 프로그램 등록 성공: {exe_path}")
-        else:
-            try:
-                winreg.DeleteValue(key, app_name)
-                logger.info("시작 프로그램 해제 완료")
-            except FileNotFoundError:
-                pass
-        winreg.CloseKey(key)
+        from startup_manager import configure_autostart
+        configure_autostart(sys.executable,enable)
+        logger.info('로그인 2분 후 자동 실행 설정 완료: enabled=%s',enable)
+        return True
     except Exception as e:
-        logger.error(f"시작 프로그램 레지스트리 설정 실패: {e}")
+        logger.error('자동 실행 설정 실패: %s',type(e).__name__)
+        return False
 
 # ── 색상 팔레트 (다크 블루 테마) ─────────────────────
 C = {
@@ -215,7 +205,7 @@ class SetupWindow:
         # Windows 시작 시 자동 실행 체크박스
         self.auto_start = tk.BooleanVar(value=True)
         tk.Checkbutton(
-            body, text="🚀  Windows 부팅 시 자동 실행", variable=self.auto_start,
+            body, text="🚀  Windows 로그인 2분 후 자동 실행", variable=self.auto_start,
             font=FONT_SMALL, bg=C["bg"], fg=C["text"],
             activebackground=C["bg"], selectcolor=C["surface"],
         ).pack(anchor="w", pady=(0, 20))
@@ -264,11 +254,9 @@ class SetupWindow:
             with open(config_path, "w", encoding="utf-8") as f:
                 json.dump(config, f, ensure_ascii=False, indent=2)
 
-            # Windows 시작 프로그램 레지스트리 설정 (실패해도 무시하고 진행)
-            try:
-                _set_windows_autostart(self.auto_start.get())
-            except Exception as reg_err:
-                logger.error(f"레지스트리 설정 에러 무시: {reg_err}")
+            if not _set_windows_autostart(self.auto_start.get()):
+                messagebox.showwarning('자동 실행 등록 실패',
+                    '인증서 설정은 저장했지만 자동 실행을 등록하지 못했습니다.\n프로그램은 직접 실행할 수 있습니다.',parent=self.root)
 
             logger.info(f"설정 저장 완료: {config_path}")
 
@@ -419,11 +407,10 @@ def _run_macro_window(cert_username: str, cert_password: str, app_path: str, cer
     # 이미 시작 프로그램으로 등록한 사용자만 새 실행파일 경로로 갱신한다.
     if getattr(sys, 'frozen', False):
         try:
-            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r'Software\Microsoft\Windows\CurrentVersion\Run', 0, winreg.KEY_READ) as key:
-                winreg.QueryValueEx(key, 'BrityAutoLogin')
-            _set_windows_autostart(True)
-        except OSError:
-            pass
+            from startup_manager import refresh_autostart
+            refresh_autostart(sys.executable)
+        except Exception as error:
+            logger.warning('기존 자동 실행 설정 갱신 실패: %s',type(error).__name__)
 
     root = tk.Tk()
     win  = StatusWindow(root)
