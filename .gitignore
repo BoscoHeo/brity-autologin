@@ -1,4 +1,4 @@
-﻿# Security
+# Security
 key.bin
 config.json
 *.log
@@ -11,5 +11,8 @@ dist/
 # Python
 __pycache__/
 *.py[cod]
+.updates/
+outputs/
+!BrityAutoLogin_UIA.spec
 .venv/
 venv/

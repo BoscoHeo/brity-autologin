@@ -11,9 +11,10 @@ import os
 import sys
 import tkinter as tk
 from tkinter import messagebox
+from version import VERSION
 
 # ── 로그 설정 ──────────────────────────────────────────
-LOG_LEVEL = logging.DEBUG   # 배포 시 INFO로 변경
+LOG_LEVEL = logging.INFO
 
 def _setup_logging(base_dir: str):
     log_path = os.path.join(base_dir, "brity_autologin.log")
@@ -48,7 +49,7 @@ def _load_config() -> dict | None:
 def main():
     _setup_logging(BASE_DIR)
     logger = logging.getLogger(__name__)
-    logger.info(f"=== Brity 자동 로그인 시작 (BASE_DIR={BASE_DIR}) ===")
+    logger.info(f"=== Brity 자동 로그인 v{VERSION} 시작 (BASE_DIR={BASE_DIR}) ===")
 
     config = _load_config()
 
@@ -104,5 +105,56 @@ def main():
         _run_macro_window(cert_username, cert_password, app_path, cert_index)
 
 
+def self_test(report_path):
+    """인증이나 실제 화면 입력 없이 배포 파일 안의 필수 구성만 검사한다."""
+    import comtypes.client
+    comtypes.client.gen_dir = None
+    from pywinauto.uia_defines import IUIA
+    import gui
+    from uia_login import UiaLogin, unique, ControlUnavailable
+    from instance_guard import single_instance, AlreadyRunning
+    from update_engine import parse_version
+    from version import VERSION
+    results = {}
+    try:
+        from types import SimpleNamespace
+        item = SimpleNamespace(name='교육행정 전자서명 인증서 로그인', kind=50000,
+            automation_id='btnLgn', enabled=True, offscreen=False, password=False)
+        assert unique([item], ids=('btnLgn',)) is item
+        assert unique([], password=True) is None
+        results['named_element_lookup'] = 'PASS'
+        assert IUIA().iuia is not None
+        with single_instance():
+            try:
+                with single_instance():
+                    raise AssertionError('중복 실행 잠금 실패')
+            except AlreadyRunning:
+                results['single_instance'] = 'PASS'
+        results['gui_import'] = 'PASS'
+        results['uia_import'] = 'PASS'
+        assert parse_version(VERSION) >= (4,3,0)
+        results['update_import'] = 'PASS'
+        results['version'] = VERSION
+        results['no_authentication_performed'] = True
+        results['ok'] = True
+    except Exception as exc:
+        results['ok'] = False
+        results['error'] = str(exc)
+    with open(report_path, 'w', encoding='utf-8') as stream:
+        json.dump(results, stream, ensure_ascii=False, indent=2)
+    return 0 if results['ok'] else 1
+
+
 if __name__ == "__main__":
-    main()
+    if len(sys.argv) == 3 and sys.argv[1] == '--apply-update':
+        from update_engine import helper_main
+        raise SystemExit(helper_main(sys.argv[2]))
+    if len(sys.argv) == 3 and sys.argv[1] == '--self-test':
+        raise SystemExit(self_test(sys.argv[2]))
+    from instance_guard import single_instance, AlreadyRunning
+    try:
+        with single_instance():
+            main()
+    except AlreadyRunning as error:
+        import ctypes
+        ctypes.windll.user32.MessageBoxW(0, str(error), 'Brity 자동 로그인', 0x40)

@@ -14,6 +14,8 @@ from tkinter import messagebox, ttk
 
 import winreg
 
+logger = logging.getLogger(__name__)
+
 def _set_windows_autostart(enable: bool = True):
     """Windows 시작 프로그램 레지스트리에 BrityAutoLogin 등록/해제"""
     key_path = r"Software\Microsoft\Windows\CurrentVersion\Run"
@@ -361,11 +363,19 @@ class StatusWindow:
         self.progress.config(value=100, mode="determinate")
         self.root.after(3000, self.root.destroy)
 
+    def show_pending(self):
+        self._done = True
+        self.var_status.set("인증 요청 완료 · 메신저 확인 필요")
+        self.lbl_status.config(fg=C["warn"])
+        self.progress.stop()
+        self.root.after(8000, self.root.destroy)
+
     def show_error(self, err_msg: str):
         if self._done:
             return
         self._done = True
-        self.var_status.set("❌  오류가 발생했습니다")
+        self.root.geometry("360x240")
+        self.var_status.set("❌  자동 입력을 중단했습니다")
         self.lbl_status.config(fg=C["error"])
         self.progress.stop()
         self.progress.destroy()
@@ -374,12 +384,12 @@ class StatusWindow:
 
         tk.Label(
             frame,
-            text=err_msg[:55] + ("..." if len(err_msg) > 55 else ""),
+            text=err_msg, wraplength=310, justify="left",
             font=FONT_SMALL, bg=C["bg"], fg=C["error"],
         ).pack(anchor="w", pady=(4, 0))
 
         _button(
-            frame, "설정 초기화 후 재실행", self._reset,
+            frame, "닫기", self.root.destroy,
             bg=C["error"], pady=6,
         ).pack(anchor="w", pady=(8, 0))
 
@@ -406,33 +416,36 @@ def _run_macro_window(cert_username: str, cert_password: str, app_path: str, cer
     """상태 창을 열고 별도 스레드에서 매크로 실행"""
     import macro_engine
 
+    # 이미 시작 프로그램으로 등록한 사용자만 새 실행파일 경로로 갱신한다.
+    if getattr(sys, 'frozen', False):
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r'Software\Microsoft\Windows\CurrentVersion\Run', 0, winreg.KEY_READ) as key:
+                winreg.QueryValueEx(key, 'BrityAutoLogin')
+            _set_windows_autostart(True)
+        except OSError:
+            pass
+
     root = tk.Tk()
     win  = StatusWindow(root)
 
     def _worker():
         try:
-            # ── 0. GitHub 자동 업데이트 확인 (최대 1.5초 타임아웃) ──
-            try:
-                import updater
-                has_update, new_ver, dl_url = updater.check_for_update(current_version="v3.8", timeout_sec=1.5)
-                if has_update and dl_url:
-                    win.update_status(f"새 버전({new_ver}) 발견! 자동 업데이트 중...")
-                    if updater.apply_update(dl_url, status_callback=win.update_status):
-                        return
-            except Exception as up_err:
-                logger.debug(f"업데이트 확인 건너뜀: {up_err}")
-
-            macro_engine.run_login(
+            from version import VERSION
+            from update_engine import maybe_update
+            if maybe_update(VERSION,win.update_status):
+                root.after(0,root.destroy)
+                return
+            confirmed = macro_engine.run_login(
                 cert_username=cert_username,
                 cert_password=cert_password,
                 status_callback=win.update_status,
                 app_path=app_path,
                 cert_index=cert_index,
             )
-            root.after(0, win.show_success)
+            root.after(0, win.show_success if confirmed else win.show_pending)
         except Exception as exc:
             logger.exception("자동 로그인 오류")
-            root.after(0, lambda: win.show_error(str(exc)))
+            root.after(0, lambda error=str(exc): win.show_error(error))
 
     threading.Thread(target=_worker, daemon=True).start()
     root.mainloop()
