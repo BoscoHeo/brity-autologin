@@ -139,49 +139,12 @@ def download(update, stage):
 
 
 def schedule(update, current_version):
-    if not getattr(sys,'frozen',False):
-        return False
-    target = Path(sys.executable).resolve()
-    if target.name.lower() != EXE_NAME.lower():
-        raise UpdateError('실행파일 이름을 BrityAutoLogin.exe로 유지해 주세요.')
-    stage = target.parent/'.updates'/'stages'/uuid4().hex
-    candidate = download(update,stage)
-    helper = stage/'_updater.exe'
-    shutil.copy2(target,helper)
-    plan = stage/'update-plan.json'
-    plan.write_text(json.dumps({'target':str(target),'candidate':str(candidate),
-        'sha256':update.sha256,'size':update.size,'parent_pid':os.getpid(),
-        'old_version':current_version,'new_version':update.version},ensure_ascii=False),encoding='utf-8')
-    subprocess.Popen([str(helper),'--apply-update',str(plan)],cwd=str(stage),
-        creationflags=getattr(subprocess,'CREATE_NO_WINDOW',0))
-    logger.info('새 버전 %s 검증 완료. 종료 후 교체를 예약했습니다.',update.version)
-    return True
+    raise PermissionError("Publisher verification unavailable")
 
 
 def maybe_update(current_version, status_callback=None):
-    if not getattr(sys,'frozen',False) or '--updated-from' in sys.argv:
-        return False
-    try:
-        if status_callback:
-            status_callback('새 버전 확인 중...')
-        update = check(current_version)
-        if update is None:
-            return False
-        state = Path(sys.executable).resolve().parent/'.updates'/'last-update.json'
-        if state.exists():
-            try:
-                previous = json.loads(state.read_text(encoding='utf-8'))
-            except (OSError,ValueError):
-                previous = {}
-            if previous.get('status') == 'rolled_back' and previous.get('version') == update.version:
-                logger.info('실행에 실패한 버전 %s는 다시 설치하지 않습니다.',update.version)
-                return False
-        if status_callback:
-            status_callback(f'새 버전 {update.version} 준비 중...')
-        return schedule(update,current_version)
-    except Exception as exc:
-        logger.warning('업데이트를 적용하지 않고 기존 버전으로 계속합니다. (%s)',type(exc).__name__)
-        return False
+    # Release metadata is not an independent publisher signature.
+    return False
 
 
 def wait_parent(pid, timeout=60):
@@ -263,13 +226,5 @@ def apply_plan(plan_path, helper_path):
 
 
 def helper_main(plan_path):
-    try:
-        return apply_plan(plan_path,sys.executable)
-    except Exception as exc:
-        # 실패해도 원래 실행파일은 남아 있다. 다음 일반 실행에서 그대로 로그인할 수 있다.
-        try:
-            error = Path(plan_path).resolve().parent/'update-error.txt'
-            error.write_text(type(exc).__name__,encoding='utf-8')
-        except Exception:
-            pass
-        return 1
+    # Do not accept executable replacement plans via CLI.
+    return 1

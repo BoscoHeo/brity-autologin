@@ -53,6 +53,8 @@ def main():
 
     config = _load_config()
 
+    if config is None and '--migrate-password' in sys.argv:
+        return
     if config is None:
         # ── 최초 실행: 설정 창 ─────────────────────────
         logger.info("config.json 없음 → 설정 창 표시")
@@ -74,11 +76,23 @@ def main():
             cert_password = decrypt(enc_password)
         except Exception as e:
             logger.error(f"비밀번호 복호화 실패: {e}")
-            from tkinter import messagebox
             messagebox.showerror(
                 "복호화 오류",
-                f"저장된 암호를 읽을 수 없습니다.\n({e})\n\n설정을 다시 하시려면 config.json과 key.bin 파일을 직접 삭제해 주세요."
+                f"저장된 암호를 읽을 수 없습니다.\n({e})\n\n원본 설정과 키를 보존하고 저장 당시 Windows 계정을 확인하세요."
             )
+            return
+
+        if '--migrate-password' in sys.argv:
+            from user_secret import PREFIX, save_json, seal
+            if enc_password.startswith(PREFIX):
+                messagebox.showinfo("설정", "이미 사용자 보호를 적용했습니다.")
+            elif messagebox.askyesno("설정", "이전 설정과 키를 안전하게 백업했나요? 현재 Windows 계정 전용으로 바꾸면 구버전에서 새 설정을 읽을 수 없습니다. 계속할까요?"):
+                try:
+                    save_json(CONFIG_PATH, dict(config, cert_password_encrypted=seal(cert_password)))
+                except Exception:
+                    messagebox.showerror("설정", "저장 실패. 기존 설정을 유지합니다.")
+                else:
+                    messagebox.showinfo("설정", "이관 완료. 이전 키는 그대로 유지했습니다.")
             return
 
         def _worker(status_win):

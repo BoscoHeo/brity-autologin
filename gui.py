@@ -226,7 +226,7 @@ class SetupWindow:
         # 하단 안내
         _label(
             body,
-            "설정 변경 시: config.json 과 key.bin 삭제 후 재실행",
+            "새 설정은 현재 Windows 계정에서만 사용하세요.",
             font=FONT_SMALL,
         ).pack(pady=(14, 0))
 
@@ -251,8 +251,8 @@ class SetupWindow:
                 "auto_start": self.auto_start.get(),
             }
             config_path = os.path.join(self.base_dir, "config.json")
-            with open(config_path, "w", encoding="utf-8") as f:
-                json.dump(config, f, ensure_ascii=False, indent=2)
+            from user_secret import save_json
+            save_json(config_path, config)
 
             if not _set_windows_autostart(self.auto_start.get()):
                 messagebox.showwarning('자동 실행 등록 실패',
@@ -380,21 +380,6 @@ class StatusWindow:
             frame, "닫기", self.root.destroy,
             bg=C["error"], pady=6,
         ).pack(anchor="w", pady=(8, 0))
-
-    def _reset(self):
-        """config.json + key.bin 삭제 후 창 닫기"""
-        import main as _main
-        for fname in ("config.json", "key.bin"):
-            path = os.path.join(_main.BASE_DIR, fname)
-            if os.path.exists(path):
-                os.remove(path)
-                logger.info(f"삭제: {path}")
-        self.root.destroy()
-        messagebox.showinfo(
-            "초기화 완료",
-            "설정이 초기화되었습니다.\n프로그램을 다시 실행하세요.",
-        )
-
 
 # ─────────────────────────────────────────────────────────────────
 #  내부 헬퍼: 매크로 실행 + 상태 창 연동
